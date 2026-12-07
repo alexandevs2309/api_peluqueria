@@ -711,13 +711,13 @@ class EmployeeViewSet(TenantScopedViewSet):
                     description=description
                 )
                 
-                # Recalcular el periodo actual abierto del empleado para que se inserte la primera cuota inmediatamente si es posible
+                # Recalcular el periodo actual del empleado para que se inserte la primera cuota inmediatamente si es posible
                 current_period = PayrollPeriod.objects.filter(
                     employee=employee,
-                    status='open'
+                    status__in=['open', 'pending_approval']
                 ).order_by('period_start').first()
-                
-                if current_period:
+
+                if current_period and current_period.status == 'open':
                     current_period.calculate_amounts()
                     current_period.save()
             
