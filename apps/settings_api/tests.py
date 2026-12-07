@@ -176,6 +176,13 @@ class TestSettingsAPI:
         assert "whatsapp_status" in response.data
 
     def test_whatsapp_connect_forbidden_if_no_feature(self, api_client_admin, tenant):
+        """Sin feature WhatsApp y sin trial activo (plan pagado/activo), debe bloquear."""
+        tenant.subscription_status = 'active'
+        tenant.trial_end_date = None
+        tenant.save(update_fields=['subscription_status', 'trial_end_date'])
+        # asegurar que el plan no incluye whatsapp
+        tenant.subscription_plan.features['whatsapp_notifications'] = False
+        tenant.subscription_plan.save(update_fields=['features'])
         url = reverse("barbershop-settings-whatsapp-connect")
         response = api_client_admin.post(url, {})
         assert response.status_code == 403
@@ -331,3 +338,13 @@ def test_branch_limit_enforcement_for_business_plan():
     assert branch1.id is not None
     assert branch2.id is not None
     assert Branch.objects.filter(tenant=tenant).count() == 2
+@pytest.mark.django_db
+def test_setup_saas_default_trial_days_is_7():
+    """Regresión: el default de setup_saas debe coincidir con el trial oficial (7 días)."""
+    from apps.settings_api.management.commands.setup_saas import Command
+    from apps.settings_api.models import SystemSettings
+    SystemSettings.objects.all().delete()
+    cmd = Command()
+    cmd.create_system_settings(sync_defaults=False)
+    s = SystemSettings.get_settings()
+    assert s.trial_days == 7

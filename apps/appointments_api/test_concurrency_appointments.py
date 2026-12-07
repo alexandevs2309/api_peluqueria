@@ -1,10 +1,10 @@
 """Pruebas de concurrencia para citas (serialización por estilista/cliente)."""
 from datetime import timedelta
-from django.test import TestCase, TransactionTestCase
+from django.test import TransactionTestCase
 from django.utils import timezone
 from apps.tenants_api.models import Tenant
 from apps.auth_api.models import User
-from apps.employees_api.models import Employee
+from apps.employees_api.models import Employee, WorkSchedule
 from apps.appointments_api.models import Appointment
 from apps.clients_api.models import Client
 from apps.services_api.models import Service
@@ -25,7 +25,23 @@ class ConcurrencyAppointmentTests(TransactionTestCase):
         self.service = Service.objects.create(tenant=self.tenant, name='Corte', price=100, duration=30)
         from apps.auth_api.models import User as U
         self.user2 = U.objects.create_user(email='u2@t.com', password='p', full_name='U2', tenant=self.tenant, is_email_verified=True)
-        Employee.objects.create(user=self.user2, tenant=self.tenant, is_active=True)
+        self.emp2 = Employee.objects.create(user=self.user2, tenant=self.tenant, is_active=True)
+        # Horario de trabajo para ambos estilistas (todos los días) para que la
+        # validación de horario laboral no rechace la cita en la fecha "mañana".
+        # Nota: al crear Employee un signal genera horarios por defecto (09:00-18:00);
+        # se reemplazan para cubrir 00:00-23:59 y evitar falsos 400 por horario.
+        from datetime import time
+        weekdays = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+        for emp in (self.emp, self.emp2):
+            WorkSchedule.objects.filter(employee=emp).delete()
+            for day in weekdays:
+                WorkSchedule.objects.create(
+                    employee=emp,
+                    day_of_week=day,
+                    start_time=time(0, 0),
+                    end_time=time(23, 59),
+                    is_closed=False,
+                )
 
     def _auth(self, user):
         from django.contrib.auth.models import Permission

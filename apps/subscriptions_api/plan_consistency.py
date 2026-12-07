@@ -196,9 +196,25 @@ def get_tenant_plan_features(tenant, expected_keys: list[str] | tuple[str, ...] 
     return normalize_features_dict(stored_features, expected_keys)
 
 
+def _is_trial_active_for_feature_override(tenant) -> bool:
+    """Trial activo: permite override temporal de WhatsApp (Opción A)."""
+    if tenant is None:
+        return False
+    if str(getattr(tenant, 'subscription_status', '') or '').lower() != 'trial':
+        return False
+    trial_end = getattr(tenant, 'trial_end_date', None)
+    if trial_end is None:
+        return True
+    from django.utils import timezone
+    return timezone.now().date() <= trial_end
+
+
 def tenant_has_feature(tenant, feature_name: str, default: bool = False) -> bool:
     if tenant is None:
         return default
+    # Opción A: WhatsApp habilitado durante trial para que el cliente lo pruebe.
+    if feature_name == 'whatsapp_notifications' and _is_trial_active_for_feature_override(tenant):
+        return True
     return get_feature_value(get_tenant_plan_features(tenant), feature_name, default=default)
 
 

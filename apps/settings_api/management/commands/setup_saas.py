@@ -58,7 +58,7 @@ class Command(RLSInternalCommand):
             'platform_name': 'BarberSaaS Pro',
             'support_email': 'soporte@barbersaas.com',
             'max_tenants': 500,
-            'trial_days': 14,
+            'trial_days': 7,
             'platform_commission_rate': 3.5,
             'stripe_enabled': True,
             'sendgrid_enabled': True,
