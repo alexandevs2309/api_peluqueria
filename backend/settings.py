@@ -54,6 +54,16 @@ if SENTRY_DSN and not env.bool('DISABLE_SENTRY', default=False):
 
 SUPPORT_EMAIL = env('SUPPORT_EMAIL', default='soporte@auronsuite.com')
 SUPPORT_URL = env('SUPPORT_URL', default='https://auronsuite.com/soporte')
+# Aviso interno cada vez que se registra un negocio nuevo (una sola dirección).
+REGISTRATION_NOTIFICATION_EMAIL = env(
+    'REGISTRATION_NOTIFICATION_EMAIL', default=SUPPORT_EMAIL
+)
+# Boletín: remitente y segmento de Resend usados por la campaña del panel admin.
+NEWSLETTER_FROM_EMAIL = env('NEWSLETTER_FROM_EMAIL', default=SUPPORT_EMAIL)
+RESEND_NEWSLETTER_SEGMENT_ID = env(
+    'RESEND_NEWSLETTER_SEGMENT_ID',
+    default='74052edb-80ec-4ff2-ba3b-79fdc20e195d',
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = env('DEBUG', default=False)

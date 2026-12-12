@@ -15,6 +15,7 @@ from apps.roles_api.models import Role, UserRole
 from apps.roles_api.default_permissions import ensure_role_default_permissions
 from apps.settings_api.models import Branch, Setting, SystemSettings
 from apps.auth_api.onboarding import generate_email_verification_token
+from apps.subscriptions_api.registration_notifications import notify_new_registration
 
 import logging
 import re
@@ -477,6 +478,15 @@ def register_with_plan(request):
 
             transaction.on_commit(
                 lambda: _dispatch_onboarding_email(user.id, tenant.id, set_password_url)
+            )
+            transaction.on_commit(
+                lambda: notify_new_registration(
+                    user=user,
+                    tenant=tenant,
+                    plan=subscription_plan,
+                    billing_interval=billing_interval,
+                    request=request,
+                )
             )
 
         return Response(response_data, status=status.HTTP_201_CREATED)
