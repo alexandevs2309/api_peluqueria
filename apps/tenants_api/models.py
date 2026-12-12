@@ -59,6 +59,7 @@ class Tenant(models.Model):
     subscription_plan = models.ForeignKey('subscriptions_api.SubscriptionPlan', on_delete=models.SET_NULL, null=True, blank=True)
     subscription_status = models.CharField(max_length=20, choices=SUBSCRIPTION_STATUS, default="trial")
     trial_end_date = models.DateField(null=True, blank=True)
+    promo_until = models.DateField(null=True, blank=True, help_text='Fecha límite de acceso por bono/crédito promocional')
     access_until = models.DateTimeField(null=True, blank=True, help_text='Fecha/hora límite de acceso para planes pagos')
     trial_notifications_sent = models.JSONField(default=dict, blank=True)
     billing_info = models.JSONField(default=dict, blank=True)
@@ -177,9 +178,22 @@ class Tenant(models.Model):
 
     def is_trial_expired(self):
         """Verificar si el trial ha expirado"""
+        if self.is_promo_active():
+            return False
         return (self.subscription_status == 'trial' and 
                 self.trial_end_date and 
                 timezone.now().date() > self.trial_end_date)
+
+    def is_promo_active(self):
+        """Verificar si el tenant tiene un bono/crédito promocional vigente."""
+        return bool(self.promo_until and timezone.now().date() <= self.promo_until)
+
+    def get_promo_days_remaining(self):
+        """Días restantes del bono promocional."""
+        if not self.promo_until:
+            return 0
+        days_left = (self.promo_until - timezone.now().date()).days
+        return max(0, days_left)
 
     def is_paid_access_expired(self):
         """Verificar si el acceso pagado expiró."""

@@ -31,31 +31,64 @@ class PromotionalCredit(models.Model):
         verbose_name_plural = 'Créditos Promocionales'
 
     def apply(self):
-        """Aplica el crédito: extiende suscripción y marca como usado."""
+        """Aplica el crédito: extiende acceso promocional y marca como usado."""
         from django.db import transaction
         if self.used_at:
             raise ValidationError("Este crédito ya fue aplicado.")
         with transaction.atomic():
             months = max(self.months, 1)
             tenant = self.tenant
-            if tenant.subscription_status == "trial":
-                if tenant.is_trial_expired():
-                    tenant.trial_end_date = timezone.now().date() + relativedelta(months=months)
-                else:
-                    base = max(tenant.trial_end_date, timezone.now().date())
-                    tenant.trial_end_date = base + relativedelta(months=months)
-                tenant.save(update_fields=['trial_end_date', 'updated_at'])
-            elif tenant.subscription_status == "active":
-                if tenant.is_paid_access_expired() or not tenant.access_until:
-                    tenant.access_until = timezone.now() + relativedelta(months=months)
-                else:
-                    base = max(tenant.access_until, timezone.now())
-                    tenant.access_until = base + relativedelta(months=months)
-                tenant.save(update_fields=['access_until', 'updated_at'])
-            else:
+            today = timezone.now().date()
+            base = today
+            if getattr(tenant, 'promo_until', None) and tenant.promo_until >= today:
+                base = tenant.promo_until
+            tenant.promo_until = base + relativedelta(months=months)
+            update_fields = ['promo_until', 'updated_at']
+            if tenant.subscription_status in ('trial', 'past_due', 'suspended'):
                 tenant.subscription_status = 'active'
-                tenant.access_until = timezone.now() + relativedelta(months=months)
-                tenant.save(update_fields=['subscription_status', 'access_until', 'updated_at'])
+                tenant.is_active = True
+                update_fields.extend(['subscription_status', 'is_active'])
+            tenant.save(update_fields=list(dict.fromkeys(update_fields)))
+
+            # Alinear suscripción de usuario del dueño/tenant para evitar estado confuso
+            try:
+                owner = getattr(tenant, 'owner', None)
+                if owner and tenant.subscription_plan_id:
+                    end_dt = timezone.make_aware(
+                        timezone.datetime.combine(tenant.promo_until, timezone.datetime.max.time())
+                    )
+                    us = UserSubscription.objects.filter(user=owner).order_by('-id').first()
+                    if us:
+                        UserSubscription.objects.filter(pk=us.pk).update(
+                            plan_id=tenant.subscription_plan_id,
+                            is_active=True,
+                            end_date=end_dt,
+                            cancelled_at=None,
+                        )
+                    else:
+                        UserSubscription.objects.create(
+                            user=owner,
+                            plan_id=tenant.subscription_plan_id,
+                            start_date=timezone.now(),
+                            end_date=end_dt,
+                            is_active=True,
+                            auto_renew=False,
+                            billing_interval='month',
+                        )
+            except Exception:
+                pass
+
+            # Cancelar facturas pendientes cubiertas por el bono
+            try:
+                from apps.billing_api.models import Invoice
+                Invoice.objects.filter(tenant=tenant, status='pending', is_paid=False).update(
+                    status='canceled',
+                    discard_reason=f'Cubierto por crédito promocional ({months} mes(es))',
+                    discarded_at=timezone.now(),
+                )
+            except Exception:
+                pass
+
             self.used_at = timezone.now()
             self.save(update_fields=['used_at'])
 

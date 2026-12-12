@@ -31,7 +31,7 @@ class TenantSerializer(serializers.ModelSerializer):
             "contact_email", "contact_phone",
             "country", "locale", "currency", "date_format", "time_zone",
             "plan_type", "subscription_plan", "subscription_plan_details",
-            "subscription_status", "trial_end_date",
+            "subscription_status", "trial_end_date", "promo_until",
             "max_employees", "max_users",
             "is_active", "created_at", "updated_at",
         ]

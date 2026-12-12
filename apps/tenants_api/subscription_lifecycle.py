@@ -40,6 +40,10 @@ def is_subscription_active(tenant) -> bool:
     today = now.date()
     status = getattr(tenant, "subscription_status", None)
 
+    promo_until = getattr(tenant, "promo_until", None)
+    if promo_until and promo_until >= today:
+        return True
+
     if status == "trial":
         return bool(getattr(tenant, "trial_end_date", None) and tenant.trial_end_date >= today)
 
@@ -177,6 +181,9 @@ def get_access_level(tenant, now=None) -> str:
         return "hidden"
 
     status = getattr(tenant, "subscription_status", None)
+    promo_until = getattr(tenant, "promo_until", None)
+    if promo_until and promo_until >= now.date():
+        return "full"
 
     if status == "trial":
         trial_end_date = getattr(tenant, "trial_end_date", None)
@@ -221,7 +228,17 @@ def sync_subscription_state(tenant, now=None, *, save: bool = True) -> Subscript
         suspended_at_raw = billing_info.get("suspended_at")
 
         if status == "trial":
-            if trial_end_date is None:
+            promo_until = getattr(tenant, "promo_until", None)
+            if promo_until and promo_until >= now.date():
+                if not tenant.is_active:
+                    tenant.is_active = True
+                    changed_fields.append("is_active")
+                    reasons.append("promo_active -> activated")
+                if tenant.subscription_status != "active":
+                    tenant.subscription_status = "active"
+                    changed_fields.append("subscription_status")
+                    reasons.append("promo_active -> active")
+            elif trial_end_date is None:
                 tenant.trial_end_date = now.date() + timedelta(days=DEFAULT_TRIAL_EXTENSION_DAYS)
                 changed_fields.append("trial_end_date")
                 reasons.append("trial_without_trial_end_date -> assigned today+7d")
@@ -231,20 +248,28 @@ def sync_subscription_state(tenant, now=None, *, save: bool = True) -> Subscript
                 reasons.append("trial_expired -> suspended")
 
         elif status == "active":
+            promo_until = getattr(tenant, "promo_until", None)
+            promo_active = bool(promo_until and promo_until >= now.date())
             if access_until is None:
-                tenant.access_until = now + timedelta(days=DEFAULT_ACTIVE_ACCESS_DAYS)
-                changed_fields.append("access_until")
-                reasons.append("active_without_access_until -> assigned now+30d")
-            elif access_until <= now:
-                overdue_days = (now - access_until).days
-                if overdue_days <= PAST_DUE_GRACE_DAYS:
-                    past_due_fields = mark_past_due(tenant, now=now)
-                    changed_fields.extend(past_due_fields)
-                    reasons.append("expired_within_grace -> past_due")
+                if promo_active:
+                    pass  # acceso cubierto por bono promocional
                 else:
-                    suspend_fields = suspend_subscription(tenant, now=now)
-                    changed_fields.extend(suspend_fields)
-                    reasons.append("expired_beyond_grace -> suspended")
+                    tenant.access_until = now + timedelta(days=DEFAULT_ACTIVE_ACCESS_DAYS)
+                    changed_fields.append("access_until")
+                    reasons.append("active_without_access_until -> assigned now+30d")
+            elif access_until <= now:
+                if promo_active:
+                    pass  # acceso cubierto por bono promocional
+                else:
+                    overdue_days = (now - access_until).days
+                    if overdue_days <= PAST_DUE_GRACE_DAYS:
+                        past_due_fields = mark_past_due(tenant, now=now)
+                        changed_fields.extend(past_due_fields)
+                        reasons.append("expired_within_grace -> past_due")
+                    else:
+                        suspend_fields = suspend_subscription(tenant, now=now)
+                        changed_fields.extend(suspend_fields)
+                        reasons.append("expired_beyond_grace -> suspended")
 
         elif status == "past_due":
             if access_until and access_until > now:
