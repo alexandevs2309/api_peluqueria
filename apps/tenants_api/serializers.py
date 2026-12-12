@@ -16,6 +16,10 @@ class TenantLocaleSerializer(serializers.ModelSerializer):
 
 class TenantSerializer(serializers.ModelSerializer):
     owner_name = serializers.CharField(source="owner.username", read_only=True)
+    owner_email = serializers.SerializerMethodField()
+    owner_phone = serializers.SerializerMethodField()
+    contact_email = serializers.SerializerMethodField()
+    contact_phone = serializers.SerializerMethodField()
     subscription_plan_details = SubscriptionPlanSerializer(source="subscription_plan", read_only=True)
     booking_url = serializers.SerializerMethodField()
 
@@ -23,6 +27,8 @@ class TenantSerializer(serializers.ModelSerializer):
         model = Tenant
         fields = [
             "id", "name", "subdomain", "booking_url", "owner", "owner_name",
+            "owner_email", "owner_phone",
+            "contact_email", "contact_phone",
             "country", "locale", "currency", "date_format", "time_zone",
             "plan_type", "subscription_plan", "subscription_plan_details",
             "subscription_status", "trial_end_date",
@@ -34,6 +40,20 @@ class TenantSerializer(serializers.ModelSerializer):
     def get_booking_url(self, tenant):
         """Enlace público de reservas asociado a este negocio."""
         return public_booking_url(tenant)
+
+    def get_owner_email(self, tenant):
+        owner = getattr(tenant, 'owner', None)
+        return getattr(owner, 'email', None) or None
+
+    def get_owner_phone(self, tenant):
+        owner = getattr(tenant, 'owner', None)
+        return getattr(owner, 'phone', None) or None
+
+    def get_contact_email(self, tenant):
+        return tenant.contact_email or self.get_owner_email(tenant)
+
+    def get_contact_phone(self, tenant):
+        return tenant.contact_phone or self.get_owner_phone(tenant)
 
     def update(self, instance, validated_data):
         logger.info("Updating tenant_id=%s", instance.id)
