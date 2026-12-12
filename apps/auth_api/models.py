@@ -164,8 +164,12 @@ class LoginAudit(models.Model):
 
     def save(self, *args, **kwargs):
         if self.tenant_id is None and self.user_id is not None:
+            # Copiamos el FK directamente: resolver la relacion inversa
+            # (self.user.tenant) dispara una consulta a tenants_api_tenant que
+            # RLS oculta durante el login (ocurria un 500 en cookie-login con
+            # tenant_subdomain explicito).
             try:
-                self.tenant = self.user.tenant
+                self.tenant_id = self.user.tenant_id
             except (User.DoesNotExist, AttributeError):
                 pass
         super().save(*args, **kwargs)
@@ -201,8 +205,12 @@ class AccessLog(models.Model):
 
     def save(self, *args, **kwargs):
         if self.tenant_id is None and self.user_id is not None:
+            # Copiamos el FK directamente: resolver la relacion inversa
+            # (self.user.tenant) dispara una consulta a tenants_api_tenant que
+            # RLS oculta durante el login (ocurria un 500 en cookie-login con
+            # tenant_subdomain explicito).
             try:
-                self.tenant = self.user.tenant
+                self.tenant_id = self.user.tenant_id
             except (User.DoesNotExist, AttributeError):
                 pass
         super().save(*args, **kwargs)
