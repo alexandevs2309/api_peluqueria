@@ -73,30 +73,3 @@ def presentation_request(request):
         return Response({
             'error': 'Error interno del servidor'
         }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
-@api_view(['POST'])
-@permission_classes([AllowAny])
-def newsletter_signup(request):
-    """Endpoint para suscripción al newsletter"""
-    try:
-        email = request.data.get('email')
-        
-        if not email:
-            return Response({
-                'error': 'Email es requerido'
-            }, status=status.HTTP_400_BAD_REQUEST)
-        
-        # Aquí podrías integrar con un servicio como Mailchimp, SendGrid, etc.
-        # Por ahora solo logueamos
-        logger.info(f"Newsletter signup: {email}")
-        
-        return Response({
-            'message': 'Suscripción al newsletter exitosa',
-            'status': 'success'
-        }, status=status.HTTP_200_OK)
-        
-    except Exception as e:
-        logger.error(f"Error processing newsletter signup: {str(e)}")
-        return Response({
-            'error': 'Error interno del servidor'
-        }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

@@ -316,3 +316,30 @@ class SystemSettings(models.Model):
             if val and settings._is_encrypted(val):
                 setattr(settings, field, settings._decrypt(val))
         return settings
+
+
+class NewsletterSubscriber(models.Model):
+    """Suscriptor del boletín de Auron Suite (nivel plataforma, sin tenant).
+
+    Se guarda una copia local para poder listar/exportar y para reintentar la
+    sincronización con Resend si el proveedor no está disponible en el momento
+    del alta. La fuente de verdad del envío masivo sigue siendo Resend.
+    """
+
+    email = models.EmailField(unique=True, db_index=True)
+    name = models.CharField(max_length=150, blank=True, default='')
+    source = models.CharField(max_length=50, blank=True, default='landing')
+    is_active = models.BooleanField(default=True)
+    resend_contact_id = models.CharField(max_length=64, blank=True, default='')
+    metadata = models.JSONField(default=dict, blank=True)
+    unsubscribed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'Suscriptor del boletín'
+        verbose_name_plural = 'Suscriptores del boletín'
+
+    def __str__(self):
+        return self.email

@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import SystemSettings
+from .models import NewsletterSubscriber, SystemSettings
 
 @admin.register(SystemSettings)
 class SystemSettingsAdmin(admin.ModelAdmin):
@@ -44,3 +44,11 @@ class SystemSettingsAdmin(admin.ModelAdmin):
         actions = super().get_actions(request)
         actions.pop("delete_selected", None)
         return actions
+
+
+@admin.register(NewsletterSubscriber)
+class NewsletterSubscriberAdmin(admin.ModelAdmin):
+    list_display = ['email', 'name', 'source', 'is_active', 'created_at']
+    list_filter = ['is_active', 'source']
+    search_fields = ['email', 'name']
+    readonly_fields = ['resend_contact_id', 'created_at', 'updated_at']
