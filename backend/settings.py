@@ -80,6 +80,12 @@ ADMIN_FRONTEND_URL = env(
     default=''
 ).strip()
 
+# URL publica de la API (usada, por ejemplo, para el webhook de Evolution/WhatsApp)
+PLATFORM_DOMAIN = env(
+    'PLATFORM_DOMAIN',
+    default=''
+).strip()
+
 
 def _frontend_origin_defaults():
     if not FRONTEND_URL:
