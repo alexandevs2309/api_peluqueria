@@ -54,7 +54,16 @@ def _resolve_tenant(request, user=None):
     if tenant is not None:
         return tenant
     if user is not None and user.is_authenticated:
-        return getattr(user, 'tenant', None)
+        tenant_id = getattr(user, 'tenant_id', None)
+        if not tenant_id:
+            return None
+        # user.tenant esta protegido por RLS fuera del contexto del tenant
+        # (fail-closed durante el login). Consultamos por PK con bypass
+        # explicito para no romper el audit con un 500.
+        from apps.core.tenant_rls import rls_bypass
+        from apps.tenants_api.models import Tenant
+        with rls_bypass():
+            return Tenant.objects.filter(pk=tenant_id).first()
     return None
 
 def _create_login_audit(user, request, successful: bool, message: str) -> None:
