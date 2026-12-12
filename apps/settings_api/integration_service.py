@@ -290,7 +290,16 @@ class IntegrationService:
                     smtp_port,
                     use_tls)
 
-        if 'locmem' in email_backend or 'console' in email_backend:
+        # En produccion, si hay credenciales reales (Resend API o SMTP) hay que
+        # continuar con el envio real aunque el backend de Django sea 'console'
+        # (eso pasa cuando solo se define RESEND_API_KEY sin EMAIL_HOST). Antes
+        # este early-return descartaba los correos silenciosamente.
+        has_real_email_config = bool(
+            resend_api_key or (smtp_host and smtp_user and smtp_password)
+        )
+        if 'locmem' in email_backend or (
+            'console' in email_backend and (is_debug or not has_real_email_config)
+        ):
             from django.core.mail import send_mail
             send_mail(
                 subject,
