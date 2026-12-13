@@ -66,6 +66,8 @@ class RegisterWithPlanSerializer(serializers.Serializer):
     # Compatibilidad con clientes que envían snake_case (legacy/tests).
     billing_interval = serializers.CharField(required=False, allow_blank=True, write_only=True)
     password = serializers.CharField(required=False, allow_blank=True, write_only=True)
+    newsletterOptIn = serializers.BooleanField(required=False, default=True)
+    newsletter_opt_in = serializers.BooleanField(required=False, write_only=True)
 
     def validate_fullName(self, value):
         value = (value or '').strip()
@@ -101,6 +103,11 @@ class RegisterWithPlanSerializer(serializers.Serializer):
         interval = (raw_interval or 'month').strip().lower()
         attrs['billingInterval'] = interval if interval in {'month', 'year'} else 'month'
         attrs.pop('billing_interval', None)
+        raw_newsletter = attrs.get('newsletterOptIn')
+        if raw_newsletter is None:
+            raw_newsletter = attrs.get('newsletter_opt_in')
+        attrs['newsletterOptIn'] = True if raw_newsletter is None else bool(raw_newsletter)
+        attrs.pop('newsletter_opt_in', None)
         return attrs
 
     def validate_password(self, value):
@@ -188,6 +195,57 @@ def _dispatch_onboarding_email(user_id, tenant_id, set_password_url=None):
             send_onboarding_email(user, tenant, set_password_url=set_password_url)
     except Exception:  # pragma: no cover - nunca debe romper la respuesta
         logger.exception('No se pudo encolar el correo de onboarding user_id=%s', user_id)
+
+
+def _dispatch_newsletter_opt_in(email, full_name=''):
+    """Suscribe al boletín si el usuario lo pidió durante el registro."""
+    try:
+        from apps.settings_api.models import NewsletterSubscriber
+        from apps.settings_api import newsletter_service
+
+        subscriber, created = NewsletterSubscriber.objects.get_or_create(
+            email=(email or '').strip().lower(),
+            defaults={'name': (full_name or '').strip()[:150], 'source': 'signup', 'is_active': True},
+        )
+        if not created and not subscriber.is_active:
+            subscriber.is_active = True
+            subscriber.unsubscribed_at = None
+            subscriber.save(update_fields=['is_active', 'unsubscribed_at', 'updated_at'])
+        try:
+            contact_id = newsletter_service.upsert_contact(subscriber.email, subscriber.name)
+            if contact_id and contact_id != subscriber.resend_contact_id:
+                subscriber.resend_contact_id = contact_id
+                subscriber.save(update_fields=['resend_contact_id'])
+        except Exception as exc:
+            logger.warning('No se pudo sincronizar newsletter signup %s: %s', subscriber.email, exc)
+        if created or not subscriber.resend_contact_id:
+            try:
+                from apps.settings_api.integration_service import IntegrationService
+                from django.utils.html import escape
+                subject = 'Ya estás suscrito al boletín de Auron Suite'
+                first_name = escape((subscriber.name or '').split()[0]) if (subscriber.name or '').strip() else ''
+                greeting = f'Hola {first_name},' if first_name else 'Hola,'
+                html = f"""<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'></head>
+<body style='margin:0;padding:24px;background:#f5f5f4;font-family:Arial,Helvetica,sans-serif;color:#1c1917;'>
+  <div style='max-width:620px;margin:0 auto;background:#fff;border:1px solid #e7e5e4;border-radius:16px;overflow:hidden;'>
+    <div style='padding:24px;border-bottom:1px solid #e7e5e4;text-align:center;'>
+      <div style='font-size:22px;font-weight:700;'>Auron<span style='color:#0d9488;'>.</span> Beauty</div>
+      <div style='font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#0d9488;margin-top:4px;'>Suite para barberías y salones</div>
+    </div>
+    <div style='padding:28px;'>
+      <h1 style='margin:0 0 16px;font-size:22px;color:#1c1917;'>¡Gracias por suscribirte!</h1>
+      <p style='margin:0 0 14px;line-height:1.65;color:#44403c;'>{greeting} ya quedaste suscrito al boletín de <strong>Auron Suite</strong>.</p>
+      <p style='margin:0 0 14px;line-height:1.65;color:#44403c;'>De vez en cuando te enviaremos consejos de gestión, novedades del producto y ofertas para tu negocio. Sin spam.</p>
+      <a href='https://beauty.auronsuite.com' style='display:inline-block;background:#0d9488;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:700;font-size:14px;'>Visitar Auron Suite</a>
+    </div>
+    <div style='padding:16px 28px;background:#fafaf9;border-top:1px solid #e7e5e4;font-size:12px;color:#78716c;'>© Auron Suite · Santo Domingo, RD</div>
+  </div>
+</body></html>"""
+                IntegrationService.send_email(subscriber.email, subject, html, f'{greeting} ya quedaste suscrito al boletín de Auron Suite.')
+            except Exception as exc:
+                logger.warning('No se pudo enviar bienvenida newsletter signup %s: %s', subscriber.email, exc)
+    except Exception:
+        logger.exception('No se pudo procesar newsletter opt-in email=%s', email)
 
 
 # ---------------------------------------------------------------------------
@@ -488,6 +546,8 @@ def register_with_plan(request):
                     request=request,
                 )
             )
+            if data.get('newsletterOptIn', True):
+                transaction.on_commit(lambda: _dispatch_newsletter_opt_in(user.email, user.full_name))
 
         return Response(response_data, status=status.HTTP_201_CREATED)
 
