@@ -76,6 +76,34 @@ def newsletter_signup(request):
             # El alta no debe fallar para el visitante si Resend está caído.
             logger.warning('No se pudo sincronizar %s con Resend: %s', email, exc)
 
+    # Correo de bienvenida (solo en alta nueva o reactivación)
+    if created or 'is_active' in changed:
+        try:
+            from django.utils.html import escape
+            from apps.settings_api.integration_service import IntegrationService
+            subject = 'Ya estás suscrito al boletín de Auron Suite'
+            first_name = escape((subscriber.name or '').split()[0]) if (subscriber.name or '').strip() else ''
+            greeting = f'Hola {first_name},' if first_name else 'Hola,'
+            html = f"""<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'></head>
+<body style='margin:0;padding:24px;background:#f5f5f4;font-family:Arial,Helvetica,sans-serif;color:#1c1917;'>
+  <div style='max-width:620px;margin:0 auto;background:#fff;border:1px solid #e7e5e4;border-radius:16px;overflow:hidden;'>
+    <div style='padding:24px;border-bottom:1px solid #e7e5e4;text-align:center;'>
+      <div style='font-size:22px;font-weight:700;'>Auron<span style='color:#0d9488;'>.</span> Beauty</div>
+      <div style='font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#0d9488;margin-top:4px;'>Suite para barberías y salones</div>
+    </div>
+    <div style='padding:28px;'>
+      <h1 style='margin:0 0 16px;font-size:22px;color:#1c1917;'>¡Gracias por suscribirte!</h1>
+      <p style='margin:0 0 14px;line-height:1.65;color:#44403c;'>{greeting} ya quedaste suscrito al boletín de <strong>Auron Suite</strong>.</p>
+      <p style='margin:0 0 14px;line-height:1.65;color:#44403c;'>De vez en cuando te enviaremos consejos de gestión, novedades del producto y ofertas para tu negocio. Sin spam.</p>
+      <a href='https://beauty.auronsuite.com' style='display:inline-block;background:#0d9488;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:700;font-size:14px;'>Visitar Auron Suite</a>
+    </div>
+    <div style='padding:16px 28px;background:#fafaf9;border-top:1px solid #e7e5e4;font-size:12px;color:#78716c;'>© Auron Suite · Santo Domingo, RD</div>
+  </div>
+</body></html>"""
+            IntegrationService.send_email(email, subject, html, f'{greeting} ya quedaste suscrito al boletín de Auron Suite.')
+        except Exception as exc:
+            logger.warning('No se pudo enviar bienvenida de boletín a %s: %s', email, exc)
+
     return Response(
         {
             'status': 'success',
